@@ -1,0 +1,38 @@
+seed: 42
+
+paths:
+  raw_csv: data/smoke/raw/synthetic_nf.csv
+  processed_dir: data/smoke/processed
+  artifacts_dir: artifacts_smoke
+
+data:
+  chunk_rows: 20000
+  label_column: Attack
+  binary_label_column: Label
+  drop_columns:
+    - IPV4_SRC_ADDR
+    - IPV4_DST_ADDR
+    - L4_SRC_PORT
+    - L4_DST_PORT
+  benign_keep_frac: 1.0
+  benign_cap: 40000
+  val_size: 0.15
+  test_size: 0.15
+  holdout_attack: Botnet
+
+model:
+  hidden: [64, 32]
+  dropout: 0.1
+
+train:
+  task: multiclass
+  batch_size: 512
+  epochs: 8
+  lr: 0.002
+  weight_decay: 0.0001
+  patience: 3
+
+baselines:
+  lr_max_rows: 30000
+  xgb_estimators: 30
+  xgb_max_depth: 5
