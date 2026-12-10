@@ -1,0 +1,42 @@
+seed: 42
+
+paths:
+  raw_csv: data/raw/NF-UNSW-NB15-v2.csv   # download from the UQ NIDS dataset page
+  processed_dir: data/processed
+  artifacts_dir: artifacts
+
+data:
+  chunk_rows: 500000
+  label_column: Attack            # class name column in the NetFlow v2 CSV
+  binary_label_column: Label      # 0/1 column (dropped from features)
+  # identifier columns removed so the model learns behaviour, not lab addresses
+  drop_columns:
+    - IPV4_SRC_ADDR
+    - IPV4_DST_ADDR
+    - L4_SRC_PORT
+    - L4_DST_PORT
+    - FLOW_START_MILLISECONDS
+    - FLOW_END_MILLISECONDS
+    - DATASET
+  benign_keep_frac: 1.0           # the file is small (~2.4M flows), so keep all benign while reading
+  benign_cap: 1500000             # hard cap on benign flows after reading
+  val_size: 0.15
+  test_size: 0.15
+  holdout_attack: null            # e.g. Backdoor -> removed from train/val/test, saved for the unseen-attack test
+
+model:
+  hidden: [256, 128, 64]          # keep identical on every node (needed for federated averaging)
+  dropout: 0.2
+
+train:
+  task: multiclass                # multiclass | binary
+  batch_size: 4096
+  epochs: 30
+  lr: 0.001
+  weight_decay: 0.0001
+  patience: 5                     # early stopping on validation macro F1
+
+baselines:
+  lr_max_rows: 500000
+  xgb_estimators: 300
+  xgb_max_depth: 8
