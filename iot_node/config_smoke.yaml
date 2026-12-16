@@ -1,0 +1,33 @@
+﻿seed: 42
+paths:
+  raw_csv: iot_node/data/raw/NF-ToN-IoT-v2.csv
+  processed_dir: iot_node/data/smoke_test
+  artifacts_dir: iot_node/artifacts/smoke_test
+
+data:
+  chunk_rows: 10000
+  label_column: Attack
+  binary_label_column: Label
+  per_class_cap: 1000
+  max_rows: 200000
+  val_size: 0.15
+  test_size: 0.15
+
+model:
+  hidden: [256, 128, 64]
+  dropout: 0.2
+
+train:
+  task: multiclass
+  batch_size: 256
+  epochs: 2
+  lr: 0.001
+  weight_decay: 0.0001
+  patience: 2
+
+baselines:
+  lr_max_rows: 5000
+  xgb_estimators: 10
+  xgb_max_depth: 4
+
+

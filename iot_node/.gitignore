@@ -1,0 +1,30 @@
+﻿# Raw and processed datasets
+data/
+
+# Ignore artifacts by default
+artifacts/*
+artifacts/**
+
+# Keep final trained model and evaluation outputs
+!artifacts/model.pt
+!artifacts/scaler.joblib
+!artifacts/feature_names.json
+!artifacts/metrics.json
+!artifacts/preprocess_stats.json
+!artifacts/train_history.json
+
+# Ignore temporary artifacts
+artifacts/smoke_test/
+
+# Python environment and cache
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Logs
+logs_*.txt
+
+# Local inspection outputs
+full_dataset_analysis.log
+inspection_output.txt

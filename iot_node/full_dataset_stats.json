@@ -1,0 +1,19 @@
+{
+  "total_rows": 16940496,
+  "attack_counts": {
+    "scanning": 3781419,
+    "Benign": 6099469,
+    "injection": 684465,
+    "dos": 712609,
+    "xss": 2455020,
+    "password": 1153323,
+    "ddos": 2026234,
+    "ransomware": 3425,
+    "mitm": 7723,
+    "backdoor": 16809
+  },
+  "binary_counts": {
+    "1": 10841027,
+    "0": 6099469
+  }
+}

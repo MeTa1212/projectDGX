@@ -1,0 +1,43 @@
+seed: 42
+
+paths:
+  raw_csv: iot_node/data/raw/NF-ToN-IoT-v2.csv
+  processed_dir: iot_node/data/processed
+  artifacts_dir: iot_node/artifacts
+
+data:
+  chunk_rows: 250000
+  per_class_cap: 200000
+  label_column: Attack
+  binary_label_column: Label
+
+  drop_columns:
+    - IPV4_SRC_ADDR
+    - IPV4_DST_ADDR
+    - L4_SRC_PORT
+    - L4_DST_PORT
+
+  benign_keep_frac: 0.25
+  benign_cap: 1500000
+
+  val_size: 0.15
+  test_size: 0.15
+  holdout_attack: null
+
+model:
+  hidden: [256, 128, 64]
+  dropout: 0.2
+
+train:
+  task: multiclass
+  batch_size: 4096
+  epochs: 30
+  lr: 0.001
+  weight_decay: 0.0001
+  patience: 5
+
+baselines:
+  lr_max_rows: 500000
+  xgb_estimators: 300
+  xgb_max_depth: 8
+
