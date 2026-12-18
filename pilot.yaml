@@ -1,0 +1,35 @@
+seed: 42
+nodes:
+  bank:
+    label: Bank
+    processed_dir: bank_node/pilot/processed
+    global_dir: bank_node/pilot/global
+    artifacts_dir: bank_node/pilot/artifacts
+  campus:
+    label: Campus
+    processed_dir: campus_node/pilot/processed
+    global_dir: campus_node/pilot/global
+    artifacts_dir: campus_node/pilot/artifacts
+  iot:
+    label: IoT
+    processed_dir: iot_node/pilot/processed
+    global_dir: iot_node/pilot/global
+    artifacts_dir: iot_node/pilot/artifacts
+paths:
+  shared_dir: federated_artifacts/pilot
+model:
+  hidden:
+  - 256
+  - 128
+  - 64
+  dropout: 0.2
+federated:
+  server_address: 127.0.0.1:8080
+  rounds: 10
+  local_epochs: 2
+  batch_size: 1024
+  lr: 0.001
+  weight_decay: 0.0001
+  min_clients: 3
+  eval_split: val
+pilot_prune_collisions: true

@@ -1,0 +1,40 @@
+seed: 42
+
+# Paths are relative to the folder holding this file (the repo root, e.g. projectDGX/).
+# processed_dir: arrays written by each node's own preprocess.py (LOCAL scaling)
+# global_dir:    arrays after tools/make_global_scaler.py (SHARED scaling, used for federated training)
+# artifacts_dir: each node's trained model.pt, scaler.joblib, feature_names.json
+# Adjust these if your node folders keep outputs somewhere else.
+nodes:
+  bank:
+    label: Bank
+    processed_dir: bank_node/data/processed
+    global_dir: bank_node/data/processed_global
+    artifacts_dir: bank_node/artifacts
+  campus:
+    label: Campus
+    processed_dir: campus_node/data/processed
+    global_dir: campus_node/data/processed_global
+    artifacts_dir: campus_node/artifacts
+  iot:
+    label: IoT
+    processed_dir: iot_node/data/processed
+    global_dir: iot_node/data/processed_global
+    artifacts_dir: iot_node/artifacts
+
+paths:
+  shared_dir: federated_artifacts       # checkpoints, logs, results (do not commit)
+
+model:                                  # must match the architecture every node trained with
+  hidden: [256, 128, 64]
+  dropout: 0.2
+
+federated:
+  server_address: 127.0.0.1:8080
+  rounds: 10
+  local_epochs: 2
+  batch_size: 4096
+  lr: 0.001
+  weight_decay: 0.0001
+  min_clients: 3                        # the round waits for all three clients
+  eval_split: val                       # during rounds, evaluate on validation data; test is kept for the end

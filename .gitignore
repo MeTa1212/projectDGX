@@ -1,0 +1,20 @@
+# Federated layer: generated files, never commit these
+federated_artifacts/
+federated_config_test.yaml
+*/data/processed_global/
+__pycache__/
+*.pyc
+
+.venv/
+*_node/pilot/
+*.log
+.private/
+protected.yaml
+projectDGX-pilot.zip
+laptop-pilot.zip
+.venv-gpu/
+laptop-gpu.zip
+full-gpu-results.zip
+optimization-results.zip
+refined-results.zip
+private-inference.zip

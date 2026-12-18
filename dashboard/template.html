@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NetFlow / Federated experiments</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f6;color:#162f40;font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#102e40;color:white;padding:32px 5% 34px;border-bottom:4px solid #31bca3}main,header>div{margin:auto;max-width:1060px}
+main{padding:22px 12px 48px}section{padding:22px 25px;background:white;border:1px solid #d7e1e4;border-radius:12px;margin-bottom:18px}
+h1,h2,p{margin:0}h1{font-size:clamp(25px,4vw,40px);letter-spacing:-.04em}h2{font-size:20px;letter-spacing:-.025em}
+small{color:#76e3cf;letter-spacing:.18em;font-weight:700}p{color:#506878;margin:6px 0 14px}header p{color:#c5d7df;margin-bottom:0}
+.row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}select{font:inherit;border:1px solid #b5c8cf;background:white;border-radius:6px;padding:7px;color:inherit}
+.wrap{overflow:auto}tr.latest{background:#e2f7ee;color:#064c43;font-weight:650}table{width:100%;border-collapse:collapse;white-space:nowrap}td,th{padding:9px;text-align:right;border-bottom:1px solid #e3ebec}th{font-size:13px;color:#506878}td:first-child,th:first-child{text-align:left}
+strong{font-weight:650}svg{display:block;width:100%;min-width:480px}code{overflow-wrap:anywhere}summary{cursor:pointer;font-weight:650}details{margin-top:16px}#legend{display:flex;gap:20px;font-weight:650}input{width:100%;accent-color:#116f70}#info{padding:12px;background:#f2f7f9;margin-top:10px}
+@media(max-width:600px){section{padding:16px}body{font-size:14px}}
+</style>
+<header><div><small>NETFLOW &nbsp; / &nbsp; EXPERIMENT LOG</small><h1>Federated intrusion detection</h1>
+<p>Three clients · 39 features · 10 classes · Offline snapshot</p></div></header>
+<main>
+<section><div class="row"><h2>Held-out test results</h2><select aria-label="Test metric" id="metric">
+<option value="macro_f1">Macro-F1</option><option value="attack_detection_rate">Attack detection rate</option><option value="accuracy">Accuracy</option><option value="weighted_f1">Weighted F1</option><option value="macro_precision">Macro precision</option><option value="macro_recall">Macro recall</option><option value="fpr">False positive rate</option></select></div>
+<p>Each column uses that client's own test split. Lower is better for false positive rate.</p>
+<div class="wrap" id="scores"></div><p id="detection"></p><p id="noise"></p>
+<details><summary>Training examples by class</summary><div id="classes" class="wrap"></div></details></section>
+<section id="refined" hidden>
+<div class="row"><h2>FedAvg with local trees</h2><select id="weighting" aria-label="Counting method"><option value="flow">Every flow</option><option value="pair">Distinct feature and label pairs</option></select></div>
+<p>Each site combines its 39 inputs with the shared model's 10 scores. The local model can assign only classes it saw in training. Attack detection counts any non-benign alert. Class recall requires the correct label.</p>
+<div class="wrap" id="detailsTable"></div><p id="context"></p>
+</section>
+<section id="choices" hidden>
+<h2>Earlier model selection</h2>
+<p id="policy"></p><p id="breach" hidden style="background:#fff1dd;color:#81310b;padding:12px;border-left:4px solid #b45818"></p><div class="wrap" id="decisions"></div>
+<p>Each local model keeps the tenth update for its own site. The selected model also adjusts how much evidence is needed to raise an alert. A negative offset makes alerts more frequent.</p>
+</section>
+<section><div class="row"><h2>Validation macro-F1</h2><select aria-label="Flower run" id="run"></select></div>
+<div id="legend"></div><div class="wrap" id="plot"></div>
+<label for="round" id="roundLabel"></label><input type="range" min="1" id="round">
+<div class="wrap" id="clients"></div><div id="info"></div>
+<details><summary>Checkpoint SHA-256</summary><code id="digest"></code></details></section>
+<section><h2>Class recall</h2><p>Correct attack classification on each client's own test data.</p>
+<div class="wrap" id="recall"></div></section></main>
+<script>
+const data=__REPORT__, $=id=>document.getElementById(id), nodes=['bank','campus','iot'], names=['Bank','Campus','IoT'], colors=['#117a6b','#375dcc','#b45818']
+const pct=v=>v==null?'—':(v*100).toFixed(2)+'%'
+function table(id,columns,rows){
+ const t=document.createElement('table')
+ for(const [i,row] of [columns,...rows].entries()){
+  const tr=t.insertRow()
+  for(const v of row){const c=document.createElement(i?'td':'th'); c.textContent=v;tr.append(c)}
+ }
+ $(id).replaceChildren(t)
+}
+const variants={fedavg:'FedAvg',equal:'Equal weights',fedprox:'FedProx',fedavg_local:'FedAvg + local',equal_local:'Equal + local',fedprox_local:'FedProx + local',selected:'Earlier selection'}
+if(data.trials){
+ $('choices').hidden=false
+ $('metric').value='attack_detection_rate'
+ $('policy').textContent='False alarm limit on validation data was '+pct(data.decisions.max_validation_fpr)+'. Test results can exceed it. Detection includes any alert regardless of the attack label.'
+ const failed=nodes.filter(n=>data.trials[n].selected.fpr>data.decisions.max_validation_fpr)
+ if(failed.length){
+  $('breach').hidden=false
+  $('breach').textContent='Earlier model warning. '+failed.map(n=>names[nodes.indexOf(n)]+' produced '+pct(data.trials[n].selected.fpr)+' false alarms.').join(' ')+' These candidates exceeded the validation limit. Keep them out of operational use.'
+  if(failed.includes('iot') && data.diagnostic){
+   const d=data.diagnostic.selected
+   $('breach').textContent+=' One benign input repeated '+d.from_repeated_input.toLocaleString('en-US')+' times was labeled '+d.label+'.'
+  }
+ }
+ table('decisions',['Site','Base model','Offset','Validation FPR','Test FPR','Test detection'],nodes.map((n,i)=>{
+  const d=data.decisions.nodes[n], [strategy,file]=d.choice.source.split('/'), test=data.trials[n].selected
+  const name=variants[strategy+(file==='global.pt'?'':'_local')]
+  return [names[i],name,d.choice.offset.toFixed(2),pct(d.validation.fpr),pct(test.fpr),pct(test.attack_detection_rate)]
+ }))
+}
+function scores(){
+ const models=[['Standalone',data.own.standalone],['Flower FedAvg',data.own.global],
+ ...Object.entries(data.research).map(([k,v])=>[k+' · simulation',v.test])]
+ if(data.trials){
+  for(const key of ['equal','fedprox','fedavg_local','equal_local','fedprox_local','selected']){
+   models.push([variants[key],Object.fromEntries(nodes.map(n=>[n,data.trials[n][key]]))])
+  }
+ }
+ if(data.refinement){
+  for(const [key,label] of [['uncalibrated','Local trees before calibration'],['refined','Local trees after calibration']]){
+   models.push([label,Object.fromEntries(nodes.map(n=>[n,data.refinement[n][key].flow]))])
+  }
+ }
+ table('scores',['Training',...names],models.map(([k,v])=>[k,...nodes.map(n=>pct(v[n][$('metric').value]))]))
+ if(data.refinement)$('scores').querySelector('tr:last-child').className='latest'
+}
+$('metric').onchange=scores;scores()
+$('detection').textContent='FedAvg flagged '+nodes.map((n,i)=>pct(data.own.global[n].attack_detection_rate)+' of '+names[i]+' attacks').join(', ')+'. This counts any attack alert, even if the class was wrong.'
+if(data.trials){
+ $('detection').textContent='Detection on the test set with the selected models was '+nodes.map((n,i)=>names[i]+' '+pct(data.trials[n].selected.attack_detection_rate)).join(', ')+'.'
+}
+if(data.refinement){
+ $('refined').hidden=false
+ $('detection').textContent='The highlighted row uses a frozen FedAvg network and a local XGBoost classifier. The earlier IoT selection failed the false-alarm check.'
+ $('weighting').onchange=()=>{
+  const mode=$('weighting').value
+  const rows=nodes.map((n,i)=>{
+   const m=data.refinement[n].refined[mode]
+   return [names[i],m.n.toLocaleString('en-US'),pct(m.attack_detection_rate),pct(m.fpr),pct(m.macro_f1),pct(m.accuracy)]
+  })
+  table('detailsTable',['Site','Examples','Detection','False alarms','Macro-F1','Accuracy'],rows)
+  const iot=data.refinement.iot.refined
+  $('context').textContent='One benign IoT input occurred '+iot.top_benign_count.toLocaleString('en-US')+' times. Its new label was '+iot.top_benign_label+'. IoT false alarms were '+pct(iot.flow.fpr)+' per flow and '+pct(iot.pair.fpr)+' per distinct pair. This selector affects only this table.'
+ }
+ $('weighting').onchange()
+}
+const counts=k=>data.research[k].history.flatMap(x=>x.excluded).length
+if(data.research.FilteredNoisy) $('noise').textContent='The filter excluded '+counts('Filtered')+' clean updates and '+counts('FilteredNoisy')+' updates in the noisy run. Noise was added to IoT every round.'
+table('classes',['Class',...names],[...new Set(nodes.flatMap(n=>Object.keys(data.classes[n])))].sort().map(c=>[c,...nodes.map(n=>data.classes[n][c]||0)]))
+const headers=['Client','Class','Support','Standalone','FedAvg']
+if(data.trials)headers.push('Earlier selection')
+if(data.refinement)headers.push('Local trees')
+table('recall',headers,nodes.flatMap((n,i)=>Object.entries(data.own.global[n].per_class_recall).map(([c,v])=>{
+ const row=[names[i],c,data.own.global[n].per_class_support[c],pct(data.own.standalone[n].per_class_recall[c]),pct(v)]
+ if(data.trials)row.push(pct(data.trials[n].selected.per_class_recall[c]))
+ if(data.refinement)row.push(pct(data.refinement[n].refined.flow.per_class_recall[c]))
+ return row
+})))
+data.runs.forEach((r,i)=>$('run').add(new Option((i?'Masked':'Baseline')+' · '+r.id.slice(0,8),i)))
+$('legend').innerHTML=names.map((n,i)=>'<span style="color:'+colors[i]+'">● '+n+'</span>').join('')
+function show(){
+ const run=data.runs[+$('run').value], r=+$('round').value, fit=run.events[2*r-2], val=run.events[2*r-1]
+ const x=i=>50+820*i/Math.max(1,run.models.length-2),y=v=>205-190*v
+ let svg='<svg viewBox="0 0 900 238" role="img" aria-label="Validation macro-F1 by round">'
+ for(const v of [0,.25,.5,.75,1])svg+='<path stroke="#dce5eb" d="M50 '+y(v)+'h820"/><text y="'+(y(v)+5)+'" x="4">'+v+'</text>'
+ const history=run.events.filter(a=>a.type==='evaluate')
+ history.forEach((a,i)=>svg+='<text text-anchor="middle" y="230" x="'+x(i)+'">'+(i+1)+'</text>')
+ nodes.forEach((n,j)=>{
+  const pts=history.map((a,i)=>[x(i),y(a.clients.find(c=>c.node===n).macro_f1)])
+  svg+='<polyline stroke-width="3" fill="none" stroke="'+colors[j]+'" points="'+pts.join(' ')+'"/><circle fill="'+colors[j]+'" cx="'+pts[r-1][0]+'" cy="'+pts[r-1][1]+'" r="6"/>'
+ })
+ $('plot').innerHTML=svg+'</svg>'
+ $('roundLabel').textContent='Round '+r+' of '+history.length
+ table('clients',['Client','Rows','Weight','Fit time','Macro-F1'],nodes.map((n,i)=>{
+  const c=fit.clients.find(a=>a.node===n)
+  return [names[i],c.n_train,pct(c.weight),c.train_seconds.toFixed(2)+' s',pct(val.clients.find(a=>a.node===n).macro_f1)]
+ }))
+ $('info').textContent=fit.global_model_version+' · '+((fit.bytes_up+fit.bytes_down)/1024).toFixed(1)+' KiB of fit tensors · '+(fit.aggregation_seconds*1000).toFixed(1)+' ms aggregation · '+fit.failures+' failures'
+ $('digest').textContent=run.models[r]
+}
+$('run').onchange=()=>{$('round').max=data.runs[+$('run').value].models.length-1;$('round').value=$('round').max;show()}
+$('round').oninput=show;$('run').onchange()
+</script></html>

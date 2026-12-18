@@ -5,6 +5,7 @@
 Outputs (processed_dir): train.npz, val.npz, test.npz, holdout.npz (optional)
 Outputs (artifacts_dir): scaler.joblib, feature_names.json, preprocess_stats.json
 """
+import hashlib
 import json
 
 import joblib
@@ -49,6 +50,8 @@ def main():
         feats = (feats.apply(pd.to_numeric, errors="coerce")
                       .replace([np.inf, -np.inf], np.nan)
                       .fillna(0)
+                      .astype("float64")
+                      .apply(signed_log)
                       .astype("float32"))
         feats["__y"] = labels.map(CLASS_INDEX).to_numpy(dtype="int64")
 
@@ -90,13 +93,29 @@ def main():
     y = df["__y"].to_numpy(dtype="int64")
     del df
 
-    test_total = d["val_size"] + d["test_size"]
-    X_tr, X_tmp, y_tr, y_tmp = train_test_split(X, y, test_size=test_total, stratify=y, random_state=seed)
-    X_val, X_te, y_val, y_te = train_test_split(
-        X_tmp, y_tmp, test_size=d["test_size"] / test_total, stratify=y_tmp, random_state=seed)
+    if d.get("group_features"):
+        # Hash canonical pre-scaling features only. Conflicting labels and repeats
+        # stay together, including across clients that share the same schema/seed.
+        X = X.copy()
+        X[X == 0] = 0  # canonicalize negative zero
+        salt = int(seed).to_bytes(8, "little")
+        def bucket(row):
+            digest = hashlib.blake2b(row.tobytes(), digest_size=8, salt=salt).digest()
+            return int.from_bytes(digest, "little") / 2**64
+        u = np.fromiter((bucket(row) for row in X.astype("<f4", copy=False)), float)
+        test = u < d["test_size"]
+        val = ~test & (u < d["test_size"] + d["val_size"])
+        train = ~(test | val)
+        X_tr, y_tr = X[train], y[train]
+        X_val, y_val = X[val], y[val]
+        X_te, y_te = X[test], y[test]
+    else:
+        test_total = d["val_size"] + d["test_size"]
+        X_tr, X_tmp, y_tr, y_tmp = train_test_split(X, y, test_size=test_total, stratify=y, random_state=seed)
+        X_val, X_te, y_val, y_te = train_test_split(
+            X_tmp, y_tmp, test_size=d["test_size"] / test_total, stratify=y_tmp, random_state=seed)
 
     # signed log tames huge byte/packet counts; scaler is fit on TRAIN ONLY
-    X_tr, X_val, X_te = (signed_log(a) for a in (X_tr, X_val, X_te))
     scaler = StandardScaler().fit(X_tr)
     X_tr, X_val, X_te = (scaler.transform(a).astype("float32") for a in (X_tr, X_val, X_te))
 
@@ -104,7 +123,7 @@ def main():
     np.savez(out / "val.npz", X=X_val, y=y_val)
     np.savez(out / "test.npz", X=X_te, y=y_te)
     if holdout_df is not None and len(holdout_df):
-        Xh = scaler.transform(signed_log(holdout_df[feature_names].to_numpy(dtype="float32"))).astype("float32")
+        Xh = scaler.transform(holdout_df[feature_names].to_numpy(dtype="float32")).astype("float32")
         np.savez(out / "holdout.npz", X=Xh, y=holdout_df["__y"].to_numpy(dtype="int64"))
 
     joblib.dump(scaler, art / "scaler.joblib")
