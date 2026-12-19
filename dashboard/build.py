@@ -83,6 +83,17 @@ def main():
             if results[n]["fedavg"]["flow"]["confusion"] != ev["own_test"]["global"][n]["confusion"]:
                 raise ValueError("Refinement baseline mismatch")
         report.update(refinement=results)
+    external = base / "bot_report.json"
+    if external.exists():
+        bot = read(external)
+        identity = bot["identity"]
+        files = [(base / "refinement/iot.ubj", identity["tree_sha256"]),
+                 (base / "global_scaler.json", identity["scaler_sha256"]),
+                 (base / "refinement/iot_policy.json", bot["policy_sha256"])]
+        if (identity["global_sha256"] != runs[0]["models"][-1] or identity["node"] != "iot"
+                or any(hashlib.sha256(path.read_bytes()).hexdigest() != sha for path, sha in files)):
+            raise ValueError("External evaluation belongs to different model files")
+        report["external"] = bot
     template = Path(__file__).with_name("template.html").read_text(encoding="utf-8-sig")
     template = template.replace("__COHORT__", "Full datasets on GPU" if cfg.get("storage") == "mapped" else "Sampled pilot" if base.name == "pilot" else "Local experiment")
     payload = json.dumps(report, allow_nan=False).replace("<", r"\u003c")

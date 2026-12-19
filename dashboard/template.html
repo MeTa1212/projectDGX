@@ -25,6 +25,17 @@ strong{font-weight:650}svg{display:block;width:100%;min-width:480px}code{overflo
 <p>Each site combines its 39 inputs with the shared model's 10 scores. The local model can assign only classes it saw in training. Attack detection counts any non-benign alert. Class recall requires the correct label.</p>
 <div class="wrap" id="detailsTable"></div><p id="context"></p>
 </section>
+<section id="external" hidden>
+<div class="row"><h2>External IoT test · NF-BoT-IoT-v2</h2>
+<select id="cohort" aria-label="External test inputs">
+<option value="unseen">Previously unseen inputs</option><option value="all">All external flows</option>
+</select></div>
+<p id="population"></p>
+<div class="wrap" id="externalTable"></div>
+<p id="theft"></p>
+<details><summary>How we checked for overlap</summary>
+<p>We compared fingerprints of all 39 scaled features against training, validation and test inputs at all three sites. The unseen view excludes matches. Repeated flows within the external capture still count each time.</p></details>
+</section>
 <section id="choices" hidden>
 <h2>Earlier model selection</h2>
 <p id="policy"></p><p id="breach" hidden style="background:#fff1dd;color:#81310b;padding:12px;border-left:4px solid #b45818"></p><div class="wrap" id="decisions"></div>
@@ -103,6 +114,19 @@ if(data.refinement){
   $('context').textContent='One benign IoT input occurred '+iot.top_benign_count.toLocaleString('en-US')+' times. Its new label was '+iot.top_benign_label+'. IoT false alarms were '+pct(iot.flow.fpr)+' per flow and '+pct(iot.pair.fpr)+' per distinct pair. This selector affects only this table.'
  }
  $('weighting').onchange()
+}
+if(data.external){
+ $('external').hidden=false
+ const fmt=n=>n.toLocaleString('en-US')
+ $('cohort').onchange=()=>{
+  const results=data.external[$('cohort').value], m=results.refined
+  $('population').textContent=fmt(m.flows)+' flows from a fourth dataset, including '+fmt(m.attacks)+' attacks and '+fmt(m.flows-m.attacks)+' benign flows. Both models were frozen before this test.'
+  table('externalTable',['Model','Detection','Missed attacks','False alarms','False alarm rate','Macro-F1'],
+   [['FedAvg',results.fedavg],['IoT local trees',m]].map(([name,r])=>
+    [name,pct(r.detection),fmt(r.missed),fmt(r.false_alarms),pct(r.fpr),pct(r.mapped_classes?.macro_f1)]))
+  $('theft').textContent='Theft has no matching class. FedAvg flagged '+fmt(results.fedavg.theft_alerts)+' of '+fmt(m.theft)+' theft flows and the IoT model flagged '+fmt(m.theft_alerts)+'. Detection includes theft. Macro-F1 excludes it.'
+ }
+ $('cohort').onchange()
 }
 const counts=k=>data.research[k].history.flatMap(x=>x.excluded).length
 if(data.research.FilteredNoisy) $('noise').textContent='The filter excluded '+counts('Filtered')+' clean updates and '+counts('FilteredNoisy')+' updates in the noisy run. Noise was added to IoT every round.'

@@ -56,7 +56,7 @@ def predict_classes(model, X, device):
     return predict_logits(model, X, device).argmax(1).numpy()
 
 
-def from_confusion(matrix, loss):
+def from_confusion(matrix, loss=None):
     """Recover the same metrics as metrics_from_predictions using bounded memory."""
     support = matrix.sum(axis=1)
     predicted = matrix.sum(axis=0)
@@ -68,7 +68,8 @@ def from_confusion(matrix, loss):
     f1 = 2 * hits / np.maximum(predicted + support, 1)
     n = int(support.sum())
     return {
-        "n": n, "loss": float(loss), "accuracy": float(hits.sum()/n),
+        "n": n, **({"loss": float(loss)} if loss is not None else {}),
+        "accuracy": float(hits.sum()/n),
         "macro_f1": float(f1[present].mean()), "weighted_f1": float(f1 @ support / n),
         "macro_precision": float(precision[present].mean()), "macro_recall": float(recall[present].mean()),
         "fpr": float((support[0]-hits[0])/support[0]) if support[0] else None,

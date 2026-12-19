@@ -32,6 +32,20 @@ The local-tree results use the validation-calibrated policies at all sites. Atta
 
 Each distinct feature-label pair contributes once in this table. The primary flow metrics count all rows. Heavy repetition makes IoT's per-flow false-positive rate especially sensitive to a single input. The pair-weighted Bank false-positive rate exceeded the experimental 3% validation limit on test data.
 
+## Evaluate a new labeled capture
+
+For the separate UQ BoT-IoT benchmark, follow the [external validation instructions](EXTERNAL.md). That evaluator also checks for inputs shared with previous experiments.
+
+From the project root with the trained full run and GPU environment available, run the following PowerShell command. Replace `iot` with `bank` or `campus` for the corresponding local model.
+
+```powershell
+.\.venv-gpu\Scripts\python.exe evaluate_csv.py iot new_capture.csv federated_artifacts/full/iot_capture.json
+```
+
+Supply the 39 raw [NetFlow features](shared/feature_schema.json) and an `Attack` column with canonical class names or dataset names recognized by the training label mapper. Check the mapping for new data sources. Binary `Label` alone is insufficient. Unknown attack names stop evaluation. As in prediction, invalid numeric values become zero.
+
+The command streams rows once through both frozen models. The JSON report includes model and policy hashes, per-flow metrics, false alarms, missed attacks and confusion matrices (true classes in rows). It refuses to overwrite an existing report. Rates with no applicable examples are null. The command cannot verify capture independence. Keep pilot runs separate and use a new time period or devices excluded from training, calibration and prior testing for an independent assessment.
+
 ## Training and calibration
 
 The shared network was frozen at the original tenth Flower round. Each client added the ten raw output scores to its 39 scaled features. It trained a separate local GPU XGBoost classifier with 120 rounds and depth 8. This is a local extension of a shared federated model. There was no additional cross-client aggregation or exchange of local trees.
